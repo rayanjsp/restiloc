@@ -1,0 +1,392 @@
+= Étude de cas Restiloc
+:toc: auto
+:toclevels: 3
+:source-highlighter: rouge
+
+== Mission 1
+
+=== 1.1 – Diagramme de classes
+
+Le diagramme de classes modélise les entités suivantes :
+
+* **Dossier** : `refDossier : String`, `nomFichierExpertise : String`
+* **PREE** (1..* par Dossier) : `numOrdre : Int`, `libelle : String`, `description : String`, `photo : String`
+** **PREE_Peinture** : `elementCarrosserie : String`, `traitement : String`
+** **PREE_Piece** : `libellePiece : String`, `referencePiece : String`, `quantite : Int`
+
+La relation entre `Dossier` et `PREE` est une composition (1 Dossier contient 1..* PREE).
+
+=== 2.1 – Pourquoi la classe Expertise est abstraite
+
+La classe `Expertise` est abstraite car elle n'est pas destinée à être instanciée directement. Elle sert uniquement de classe mère aux classes enfants qui, elles, sont concrètement créées.
+
+=== 2.2 – Méthode `AjouterExpertisePool`
+
+[source,csharp]
+----
+public void AjouterExpertisePool(string dossier, DateTime dateHeure, string lieu,
+    string adresse, string immat, string marque, string modele)
+{
+    Pool_Garage nouvelleExpertise = new Pool_Garage(dossier, dateHeure, lieu, adresse,
+        immat, marque, modele);
+    lesExpertises.Add(nouvelleExpertise);
+}
+----
+
+=== 2.3 – Accesseur `GetMotif`
+
+[source,csharp]
+----
+public string GetMotif()
+{
+    return this.motif;
+}
+----
+
+=== 2.4 – Méthode `LesExpertisesIndispos`
+
+[source,csharp]
+----
+public List<Expertise> LesExpertisesIndispos()
+{
+    // Créer une liste vide
+    List<Expertise> listeResultat = new List<Expertise>();
+
+    // Parcourir toutes les expertises
+    foreach (Expertise exp in this.lesExpertises)
+    {
+        // Si l'expertise a une indisponibilité
+        if (exp.GetIndisponibilite() != null)
+        {
+            listeResultat.Add(exp);
+        }
+    }
+
+    // On renvoie la liste complète
+    return listeResultat;
+}
+----
+
+=== 2.5 – Méthode `NbIndisponibilites`
+
+[source,csharp]
+----
+public int NbIndisponibilites(string leMotif)
+{
+    int compteur = 0;
+
+    // Parcourt toutes les expertises
+    foreach (Expertise exp in this.lesExpertises)
+    {
+        Indisponibilite indispo = exp.GetIndisponibilite();
+
+        // Si indisponible ET motif correspond
+        if (indispo != null && indispo.GetMotif() == leMotif)
+        {
+            compteur++;
+        }
+    }
+
+    return compteur;
+}
+----
+
+== Mission 3 – Requêtes SQL
+
+=== 3.1 – Requêtes
+
+==== Requête 1 – Liste des missions avec véhicules et experts
+
+[source,sql]
+----
+SELECT M.dateMission, M.heureDebut, V.immatriculation, V.marque, V.modele,
+       E.nom, E.prenom
+FROM MissionExpertise M
+JOIN VehiculeExpertise V ON M.idMission = V.idMission
+JOIN Expert E ON M.idExpert = E.idExpert
+ORDER BY M.dateMission ASC, M.heureDebut ASC;
+----
+
+==== Requête 2 – Nombre de véhicules expertisés par expert en 2018
+
+[source,sql]
+----
+SELECT E.nom, E.prenom, COUNT(M.idMission) AS nbVehicules
+FROM Expert E
+JOIN MissionExpertise M ON E.idExpert = M.idExpert
+WHERE YEAR(M.dateMission) = 2018
+GROUP BY E.idExpert, E.nom, E.prenom;
+----
+
+==== Requête 3 – Garages avec plus de 100 missions
+
+[source,sql]
+----
+SELECT G.idGarage, G.nom, G.ville, G.tel
+FROM Garage G
+JOIN MissionExpertise M ON G.idGarage = M.idGarage
+GROUP BY G.idGarage, G.nom, G.ville, G.tel
+HAVING COUNT(M.idMission) > 100;
+----
+
+=== 3.2 – Architecture client-serveur
+
+L'architecture se compose de trois tiers :
+
+. **Smartphone de l'Expert** – Application Mobile (Android / Java) envoie une requête HTTP GET.
+. **Serveur Web (Apache)** – Service Web API (PHP / JSON) reçoit la requête, interroge la base et renvoie une réponse JSON.
+. **Serveur SGBD** – Base de données (SQL Server) exécute la requête SQL et retourne les données brutes.
+
+=== 3.3 – Service Web PHP
+
+[source,php]
+----
+<?php
+try {
+    $bdd = new PDO('sqlsrv:server=...;Database=...', '...', '...');
+    $id = $_GET['idExpert'];
+
+    $sql = "SELECT idMission, heureDebut, ville, G.nom AS nomGarage,
+            V.immatriculation AS immatriculation, marque, modele";
+    $sql .= " FROM MissionExpertise M";
+    $sql .= " JOIN Garage G ON M.idGarage = G.idGarage";
+    $sql .= " JOIN VehiculeExpertise V ON M.idMission = V.idMission";
+    $sql .= " WHERE idExpert = ".$id;
+    $sql .= " AND dateMission = '".DATE("Y-m-d")."'";
+    $sql .= " ORDER BY heureDebut ASC";
+
+    $reponse = $bdd->query($sql);
+    $resultat = $reponse->fetchAll(PDO::FETCH_ASSOC);
+} catch (Exception $e) {
+    die('Erreur : ' . $e->getMessage());
+}
+
+echo(json_encode($resultat));
+?>
+----
+
+=== 3.4 – ListAdapter (Java / Android)
+
+[source,java]
+----
+import ...;
+
+public class ListAdapter extends ArrayAdapter<JSONObject> {
+
+    private int vg;
+    private ArrayList<JSONObject> list;
+    private Context context;
+
+    public ListAdapter(Context context, int vg, int id, ArrayList<JSONObject> list) {
+        super(context, vg, id, list);
+        this.context = context;
+        this.vg = vg;
+        this.list = list;
+    }
+
+    // Méthode appelée automatiquement lors de l'affichage de la liste
+    public View getView(int position, View convertView, ViewGroup parent) {
+        LayoutInflater inflater = (LayoutInflater)
+            context.getSystemService(Context.LAYOUT_INFLATER_SERVICE);
+        View itemView = inflater.inflate(vg, parent, false);
+
+        // Instanciation des TextView rattachées à l'interface graphique
+        TextView txtId = (TextView) itemView.findViewById(R.id.idM);
+        TextView txtHeure = (TextView) itemView.findViewById(R.id.heureM);
+        TextView txtVille = (TextView) itemView.findViewById(R.id.villeM);
+        TextView txtImmat = (TextView) itemView.findViewById(R.id.immatM);
+        TextView txtMarqueModele = (TextView) itemView.findViewById(R.id.marqueModeleM);
+
+        try {
+            txtId.setText(list.get(position).getString("idMission"));
+            txtHeure.setText(list.get(position).getString("heureDebut"));
+            txtVille.setText(list.get(position).getString("ville") + " " +
+                list.get(position).getString("nomGarage"));
+            txtImmat.setText(list.get(position).getString("immatriculation"));
+            txtMarqueModele.setText(list.get(position).getString("marque") + " " +
+                list.get(position).getString("modele"));
+        } catch (JSONException e) {
+            Log.e("Erreur getView", e.toString());
+        }
+
+        return itemView;
+    }
+}
+----
+
+== Mission 4 – Sécurité
+
+=== 4.1.1 – Critères de sécurité
+
+**Intégrité** : Risque de modification non autorisée des données. Il faut mettre en place des rôles et des droits spécifiques.
+
+**Disponibilité** : Avec 100 utilisateurs, il faut prévoir des sauvegardes régulières et des serveurs de secours.
+
+=== 4.1.2 – La photo comme preuve
+
+La photo sert de preuve ; le critère de sécurité associé est donc la **preuve** (non-répudiation).
+
+=== 4.2.1 – Données personnelles vs données sensibles
+
+**Donnée à caractère personnel** : Toute information se rapportant à une personne physique identifiée ou identifiable (ex : nom, prénom, email, numéro de téléphone).
+
+**Donnée sensible** : Catégorie particulière et très protégée de donnée personnelle. Elle révèle l'origine raciale ou ethnique, les opinions politiques, les convictions religieuses, les données de santé, génétiques, biométriques ou l'orientation sexuelle.
+
+**Analyse de la table Expert** : Les données présentes (`nom`, `prenom`, `email`, `login`, `mdp`) ne sont pas des données sensibles. Ce sont simplement des données à caractère personnel.
+
+=== 4.2.2 – Hachage vs Chiffrement
+
+**Hachage** : Opération mathématique à sens unique (irréversible). Le mot de passe est transformé en une empreinte unique (le « hash »), sans possibilité de retrouver le mot de passe d'origine.
+
+**Chiffrement** : Opération réversible (si on dispose de la clé de déchiffrement, on retrouve le texte en clair).
+
+Le hachage est préférable car même en cas de vol de la base de données, le pirate ne peut pas récupérer les mots de passe.
+
+**Algorithme recommandé** : L'ANSSI recommande l'algorithme **Argon2** (ou à défaut **Bcrypt**). Dans le jeu d'essai fourni en annexe (signature `$2y$10$...`), c'est Bcrypt qui est utilisé.
+
+=== 4.3.1 – Injection SQL
+
+==== Ligne concernée et explication
+
+* **Ligne en cause** : `$sql .= " WHERE idExpert = ".$id;` (la faille commence dès `$id = $_GET['idExpert'];` où la valeur est récupérée sans vérification).
+* **Mécanisme** : Le code concatène directement l'entrée utilisateur avec la requête SQL. Un pirate pourrait modifier l'URL avec `?idExpert=2 OR 1=1`. La condition `1=1` étant toujours vraie, le serveur renverrait les missions de tous les experts.
+
+==== Correction avec requête préparée
+
+[source,php]
+----
+$sql = "SELECT idMission, heureDebut, ville, V.immatriculation AS immatriculation,
+        marque, modele
+FROM MissionExpertise M
+JOIN Garage G ON M.idGarage = G.idGarage
+JOIN VehiculeExpertise V ON M.idMission = V.idMission
+WHERE idExpert = :idExpert
+AND dateMission = '".DATE("Y-m-d")."'
+ORDER BY heureDebut ASC";
+
+$stmt = $bdd->prepare($sql);
+$stmt->execute(['idExpert' => $id]);
+$resultat = $stmt->fetchAll(PDO::FETCH_ASSOC);
+----
+
+=== 4.3.2 – Faille IDOR (référence directe)
+
+**Identification de la faille** : L'URL `?idExpert=2` expose l'identifiant de l'expert en clair dans l'adresse.
+
+**Abus possible** : Un expert malveillant pourrait modifier manuellement le paramètre (ex : `?idExpert=1` ou `?idExpert=3`) pour accéder à la liste des missions de ses collègues.
+
+=== 4.4.1 – Trigger d'audit de suppression
+
+[source,sql]
+----
+CREATE TRIGGER trig_audit_delete_mission
+ON MissionExpertise
+AFTER DELETE
+AS
+BEGIN
+    INSERT INTO AUDIT_SUPPRESSION (idMissionSupprimee, dateSuppression)
+    SELECT idMission, GETDATE()
+    FROM deleted;
+END;
+----
+
+== Questions de synthèse
+
+=== Question 1 – Modélisation BDD pour différencier « Peinture » et « Pièce »
+
+La modélisation retenue est un **héritage par spécialisation** (modèle relationnel par sous-types). La table mère `PREE` contient les attributs communs à toute prestation (numéro d'ordre, libellé, description, photo). Deux tables filles en dérivent :
+
+* `PREE_Peinture` : ajoute les attributs spécifiques `elementCarrosserie` et `traitement`.
+* `PREE_Piece` : ajoute les attributs spécifiques `libellePiece`, `referencePiece` et `quantite`.
+
+Chaque table fille possède une clé étrangère vers `PREE`, ce qui permet de stocker les informations communes une seule fois tout en séparant les données propres à chaque type de prestation. En base de données relationnelle, cela se traduit concrètement par trois tables liées par des jointures, évitant ainsi les colonnes nulles inutiles qu'aurait engendré une table unique.
+
+=== Question 2 – Justification de la classe abstraite `Expertise`
+
+La classe `Expertise` est déclarée **abstraite** car elle ne représente pas un objet concret du domaine métier : on ne crée jamais une « expertise générique ». Elle sert de **contrat commun** qui factorise les attributs et méthodes partagés par toutes les expertises (numéro de dossier, date, heure, lieu, adresse, immatriculation, marque, modèle, indisponibilité…).
+
+Seules les sous-classes concrètes comme `Pool_Garage` ou `Cabinet` sont instanciées. Ce mécanisme garantit que :
+
+* tout nouveau type d'expertise hérite automatiquement de la structure commune ;
+* le polymorphisme permet de manipuler une collection de `List<Expertise>` contenant indifféremment des `Pool_Garage` ou des `Cabinet` ;
+* on ne peut pas créer d'objet incomplet en instanciant directement la classe mère.
+
+=== Question 3 – Architecture applicative SGBD / PHP / Client JavaFX
+
+L'architecture repose sur un modèle **3-tiers** :
+
+. **Tier client (Smartphone Android / Java)** : L'application mobile envoie une requête **HTTP GET** au serveur web, en passant les paramètres nécessaires dans l'URL (ex : `?idExpert=2`).
+. **Tier serveur web (Apache + PHP)** : Le service web API reçoit la requête, récupère les paramètres, construit et exécute une **requête SQL** via PDO sur le SGBD, puis formate le résultat en **JSON** qu'il renvoie au client.
+. **Tier données (SQL Server)** : Le SGBD exécute la requête SQL et retourne les **données brutes** au serveur PHP.
+
+Le flux complet est donc : Client → requête HTTP GET → Serveur PHP → requête SQL → SGBD → données brutes → PHP encode en JSON → réponse HTTP JSON → Client désérialise le JSON en objets exploitables.
+
+=== Question 4 – Vulnérabilité IDOR via identifiant en clair dans l'URL
+
+**IDOR** (Insecure Direct Object Reference) est une faille qui survient lorsqu'un identifiant interne (ici `idExpert`) est exposé directement dans l'URL sans contrôle d'autorisation côté serveur.
+
+Le problème est double :
+
+* **Prédictibilité** : Les identifiants numériques séquentiels (`1`, `2`, `3`…) sont facilement devinables. Un attaquant peut itérer sur toutes les valeurs possibles.
+* **Absence de contrôle d'accès** : Le serveur ne vérifie pas si l'utilisateur authentifié a le droit d'accéder aux données de l'expert demandé. Il se contente de renvoyer les données correspondant à l'identifiant fourni.
+
+Pour corriger cette faille, il faut vérifier côté serveur que l'utilisateur connecté correspond bien à l'expert dont il demande les données (contrôle d'habilitation), ou utiliser des identifiants non prédictibles (UUID).
+
+=== Question 5 – Nécessité du HTTPS même avec authentification
+
+L'authentification seule ne protège pas les données **en transit**. Sans HTTPS :
+
+* Les identifiants (login / mot de passe) transitent **en clair** sur le réseau lors de la connexion et peuvent être interceptés par une attaque de type « man-in-the-middle ».
+* Les données JSON échangées (missions, informations véhicules, données personnelles des experts) circulent également en clair et peuvent être lues ou modifiées.
+* Le jeton de session ou cookie d'authentification peut être volé, permettant à un attaquant d'usurper l'identité de l'utilisateur (attaque par détournement de session).
+
+**HTTPS** chiffre l'intégralité de la communication (via TLS) entre le client et le serveur, garantissant la **confidentialité**, l'**intégrité** des échanges et l'**authenticité** du serveur grâce au certificat.
+
+=== Question 6 – Données personnelles vs données sensibles (RGPD)
+
+**Donnée à caractère personnel** : Toute information permettant d'identifier directement ou indirectement une personne physique. Exemples : nom, prénom, adresse e-mail, numéro de téléphone, adresse IP, identifiant de connexion.
+
+**Donnée sensible** : Sous-catégorie de données personnelles bénéficiant d'une **protection renforcée** par l'article 9 du RGPD. Il s'agit de données révélant l'origine raciale ou ethnique, les opinions politiques, les convictions religieuses ou philosophiques, l'appartenance syndicale, les données génétiques, biométriques, de santé, ou relatives à la vie sexuelle ou l'orientation sexuelle.
+
+**Application à la table Expert** : Les champs `nom`, `prenom`, `email`, `login`, `mdp` sont des données à caractère personnel mais **pas** des données sensibles. Leur traitement est soumis au RGPD (consentement, finalité, minimisation, sécurité) mais pas aux restrictions supplémentaires applicables aux données sensibles (interdiction de traitement sauf exceptions).
+
+=== Question 7 – Hachage vs chiffrement des mots de passe
+
+Le **hachage** est techniquement préférable pour plusieurs raisons :
+
+* **Irréversibilité** : Une fonction de hachage est à sens unique. Même en cas de compromission de la base, il est impossible de retrouver le mot de passe en clair à partir du hash.
+* **Pas de gestion de clé** : Le chiffrement nécessite une clé de déchiffrement qui doit être stockée quelque part. Si cette clé est volée avec la base, tous les mots de passe sont compromis. Le hachage élimine ce risque.
+* **Vérification sans exposition** : Pour authentifier un utilisateur, on hache le mot de passe saisi et on compare les deux hash. Le mot de passe en clair n'est jamais stocké ni reconstitué.
+* **Algorithmes adaptés** : Des algorithmes comme **Bcrypt** (utilisé ici, reconnaissable à la signature `$2y$10$...`) ou **Argon2** (recommandé par l'ANSSI) intègrent un sel aléatoire et un coût de calcul ajustable, rendant les attaques par force brute ou par tables arc-en-ciel impraticables.
+
+=== Question 8 – Critère DICP visé par l'archivage obligatoire de la photo
+
+Le critère principalement visé est la **Preuve** (parfois appelé non-répudiation ou traçabilité dans le modèle DICP).
+
+L'archivage obligatoire d'une photo pour chaque prestation permet de constituer une **preuve tangible et horodatée** de l'état du véhicule au moment de l'expertise. Cette preuve :
+
+* empêche toute contestation ultérieure sur l'état constaté ;
+* garantit l'imputabilité de l'expertise à un moment donné ;
+* protège aussi bien le client que l'expert en cas de litige.
+
+Ce critère se distingue de la disponibilité (accès au système), de l'intégrité (non-altération des données) et de la confidentialité (restriction d'accès).
+
+=== Question 9 – Fonctionnement du trigger `trig_audit_delete_mission`
+
+Le déclencheur `trig_audit_delete_mission` assure la **traçabilité des suppressions** grâce au mécanisme suivant :
+
+. **Événement déclencheur** : Le trigger se déclenche automatiquement **après** (`AFTER DELETE`) toute suppression d'un ou plusieurs enregistrements dans la table `MissionExpertise`.
+. **Table virtuelle `deleted`** : SQL Server met à disposition une table temporaire nommée `deleted` qui contient une copie exacte de toutes les lignes qui viennent d'être supprimées.
+. **Insertion dans la table d'audit** : Le trigger insère dans la table `AUDIT_SUPPRESSION` l'identifiant de chaque mission supprimée (`idMission`) accompagné de la date et heure de suppression (`GETDATE()`).
+
+Ce mécanisme garantit qu'aucune suppression ne peut passer inaperçue : même si un utilisateur malveillant ou une erreur applicative supprime des missions, l'historique complet reste consultable dans la table d'audit.
+
+=== Question 10 – Transformation du flux JSON en objets `Mission` par `RestiClient`
+
+La classe `RestiClient` (côté client Android/Java) effectue la transformation en plusieurs étapes :
+
+. **Appel HTTP** : Le client envoie une requête HTTP GET à l'API PHP et reçoit en retour une chaîne de caractères au format JSON (un tableau d'objets JSON).
+. **Parsing JSON** : La chaîne reçue est convertie en un `JSONArray`, puis chaque élément est extrait sous forme de `JSONObject` individuel.
+. **Extraction des champs** : Pour chaque `JSONObject`, les valeurs sont récupérées via les méthodes `getString("idMission")`, `getString("heureDebut")`, `getString("ville")`, etc.
+. **Peuplement de la liste** : Chaque `JSONObject` est ajouté à une `ArrayList<JSONObject>` qui est ensuite transmise au `ListAdapter`.
+. **Affichage** : Le `ListAdapter` (via sa méthode `getView`) mappe chaque champ JSON vers le `TextView` correspondant de l'interface graphique (`txtId`, `txtHeure`, `txtVille`, `txtImmat`, `txtMarqueModele`).
