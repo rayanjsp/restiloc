@@ -1,0 +1,79 @@
+= Correction Personnalisée - TP Étude de Cas RestiLoc
+:author: Correction pour M. Rayan Cherrad
+:toc: left
+:toc-title: Sommaire
+:icons: font
+
+Bonjour M. Cherrad.
+
+Le travail fourni sur l'étude de cas RestiLoc est complet. L'analyse métier, l'implémentation algorithmique (C# / Java), le requêtage SQL et l'audit de cybersécurité témoignent d'une très bonne maîtrise des attendus pour un futur technicien supérieur. La réflexion sur les questions de synthèse est particulièrement mature.
+
+Le problème c'est la validation avec moi ainsi que l'intégralité des prototypes que je souhaite voir.
+
+---
+
+== Mission 1 : Modélisation des prestations (PREE)
+
+**Votre réponse :** Héritage des entités PREE_Peinture et PREE_Piece depuis une classe mère PREE.
+
+[NOTE]
+.Évaluation - Très bien
+====
+Sur le plan de l'analyse et du diagramme de classes, l'héritage par spécialisation est la réponse académique la plus adaptée.
+
+*Remarque technique pour l'implémentation SQL :* En pratique, pour simplifier les requêtes et optimiser les performances, on privilégie souvent une modélisation "Bottom Up" (une seule table `PREE` contenant les attributs de la peinture et de la pièce, avec des valeurs à `NULL` selon le type). Votre justification dans la question de synthèse prouve néanmoins que vous avez compris les enjeux de ce choix.
+====
+
+== Mission 2 : Gestion des rendez-vous (C#)
+
+**Vos réponses :** Justification de l'abstraction et développement des méthodes de la classe `GestionExpertises`.
+
+[NOTE]
+.Évaluation - Validé (Excellent)
+====
+* **Abstraction (2.1) :** L'explication du concept de classe mère non instanciable est claire et exacte.
+* **Algorithmique (2.2 à 2.5) :** Le code C# est propre, bien indenté et commenté. L'utilisation des boucles `foreach` et les tests de nullité (`exp.GetIndisponibilite() != null`) démontrent une bonne maîtrise de la programmation orientée objet et de la sécurisation du code (prévention des `NullReferenceException`).
+====
+
+== Mission 3 : Application et Architecture
+
+**Vos réponses :** Requêtes d'extraction, architecture 3-tiers, script API PHP et client Android (Java).
+
+[NOTE]
+.Évaluation - Validé
+====
+* **SQL (3.1) :** Les requêtes sont optimisées. L'utilisation du `HAVING` pour le filtrage post-agrégation (Requête 3) est maîtrisée.
+* **Architecture et PHP (3.2 & 3.3) :** L'explication du flux (Client -> API REST -> SGBD) est très claire. L'utilisation de PDO en PHP pour générer le JSON est correcte.
+* **Client Mobile (3.4) :** Bien que le prototype de l'étude s'oriente souvent vers un client lourd (ex: JavaFX), votre implémentation d'un `ListAdapter` Android (Java) est rigoureuse et montre votre capacité d'adaptation sur les technologies mobiles.
+====
+
+== Mission 4 : Cybersécurité et RGPD
+
+**Vos réponses :** Audit DICP, analyse RGPD, correction d'injections SQL, faille IDOR et Trigger d'audit.
+
+[NOTE]
+.Évaluation - Validé (Très haut niveau)
+====
+* **DICP et RGPD :** La distinction entre données personnelles et données sensibles est juridiquement exacte. L'identification de la "Preuve" (Non-répudiation) pour la photographie est le terme technique précis attendu.
+* **Sécurité Applicative :** Le remplacement de la concaténation par une requête préparée (`$stmt->execute()`) est la seule parade fiable contre les injections SQL. L'explication de la faille IDOR est claire.
+* **Base de données (4.4) :** Votre Trigger d'audit est fonctionnel.
+*Attention au SGBD :* Votre syntaxe utilise la table virtuelle `deleted`, qui est spécifique à **SQL Server**. Si vous travaillez sous **MySQL / MariaDB** lors de vos épreuves pratiques, n'oubliez pas que l'équivalent est le mot-clé `OLD`.
+====
+
+== Questions de synthèse
+
+**Vos réponses :** Explicitation détaillée des 10 concepts théoriques du TP.
+
+[NOTE]
+.Évaluation - Excellent
+====
+Rien à redire. Vos réponses dépassent la simple restitution de cours et montrent une réelle compréhension globale de l'architecture logicielle, des flux de données et de la sécurisation des échanges (rôle essentiel du HTTPS couplé à l'authentification). Le flux détaillé dans la question 10 témoigne d'une vision très claire du fonctionnement d'une API REST.
+====
+
+== Conclusion
+
+Note estimée : **16 / 20**
+
+Un travail de bonne qualité technique et rédactionnelle. Les concepts d'architecture réseau, de base de données et de développement logiciel sont acquis et prêts pour les exigences de l'examen final.
+
+Il faut également faire les prototypes et passer à l'interrogatoire à la paille de fer.
